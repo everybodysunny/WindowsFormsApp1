@@ -1,0 +1,211 @@
+==========================================
+数据库字段修改说明 - 产品尺寸改为产品游隙
+==========================================
+
+修改日期：2025年11月17日
+
+【修改概述】
+----------
+将数据库表中的"产品尺寸"字段改为"产品游隙"，
+并将PLC测量的数值自动保存到该字段。
+
+【修改内容】
+----------
+
+1. 数据库表结构
+   旧字段名：ProductSize
+   新字段名：ProductClearance
+   字段含义：产品游隙（PLC测量值）
+
+2. 数据保存逻辑
+   ✓ 原：productSize 字段保存空字符串 ""
+   ✓ 新：productClearance 字段保存 PLC 值（格式化为2位小数）
+   
+   示例：
+   - PLC值：45.678
+   - 保存值："45.68"
+
+3. 数据迁移
+   ✓ 自动检测旧表结构
+   ✓ 自动迁移数据（ProductSize → ProductClearance）
+   ✓ 保留所有历史数据
+   ✓ 不影响现有功能
+
+【修改的文件清单】
+----------------
+
+1. DataManager.cs
+   - InitializeDatabase() 方法：添加自动迁移逻辑
+   - InsertData() 方法：参数名从 productSize 改为 productClearance
+   - UpdateData() 方法：参数名从 productSize 改为 productClearance
+   - SQL语句：所有 ProductSize 改为 ProductClearance
+
+2. Form1.cs
+   - ProcessAndSaveData() 方法：
+     * 原：productSize: ""
+     * 新：productClearance: latestPlcValue.ToString("F2")
+
+3. DataMangerUserControl.cs
+   - LoadData() 方法：列标题从"产品尺寸"改为"产品游隙"
+   - btnEdit_Click() 方法：变量名从 productSize 改为 productClearance
+
+4. EditDataForm.cs
+   - 属性：ProductSize 改为 ProductClearance
+   - 构造函数参数：productSize 改为 productClearance
+   - 保存逻辑：使用 ProductClearance
+
+5. EditDataForm.Designer.cs
+   - 控件名：txtProductSize 改为 txtProductClearance
+   - 标签文本：从"产品尺寸："改为"产品游隙："
+
+【数据迁移流程】
+--------------
+
+程序启动时自动执行以下步骤：
+
+1. 检查表是否存在
+   ├─ 表不存在：创建新表（使用ProductClearance字段）
+   └─ 表存在：检查字段名
+
+2. 检查字段名
+   ├─ 有ProductSize，无ProductClearance：执行迁移
+   │   ├─ 创建新表 ProductData_new
+   │   ├─ 复制所有数据（ProductSize → ProductClearance）
+   │   ├─ 删除旧表
+   │   └─ 重命名新表
+   │
+   ├─ 有ProductClearance：不执行任何操作（已迁移）
+   └─ 其他情况：创建新表
+
+3. 创建索引
+   - QRCode索引
+   - TestDate索引
+
+【影响范围】
+----------
+
+✓ 数据库表结构：字段名从ProductSize改为ProductClearance
+✓ UI显示：列标题从"产品尺寸"改为"产品游隙"
+✓ 编辑对话框：标签从"产品尺寸："改为"产品游隙："
+✓ 数据保存：自动保存PLC测量值到产品游隙字段
+
+✗ 不影响：
+  - 数据完整性（历史数据完全保留）
+  - 其他功能（查询、导出、删除等）
+  - 数据库文件位置
+
+【使用说明】
+----------
+
+1. 首次启动
+   - 程序自动检测并迁移数据
+   - 迁移过程透明，无需人工干预
+   - 所有历史数据保留
+
+2. 数据保存
+   当扫描二维码后：
+   - 系统自动获取PLC当前测量值
+   - 格式化为2位小数（例如：45.68）
+   - 保存到"产品游隙"字段
+   - 在"备注"字段也记录完整数值
+
+3. 数据查询
+   - 在数据管理中心查看数据
+   - "产品游隙"列显示PLC测量值
+   - 可以编辑该值
+
+4. 数据编辑
+   - 选中记录点击"修改选中"
+   - 在"产品游隙"输入框中修改数值
+   - 保存修改
+
+【数据示例】
+----------
+
+保存数据示例：
+┌────┬──────────┬──────────┬──────────┬──────────┐
+│ ID │ 二维码   │ 产品名称 │ 产品游隙 │ 测试结果 │
+├────┼──────────┼──────────┼──────────┼──────────┤
+│ 1  │ ABC12345 │ 轴承A型  │ 45.68    │ OK       │
+│ 2  │ DEF67890 │ 轴承B型  │ 102.35   │ NG       │
+│ 3  │ GHI11111 │ 轴承C型  │ 78.90    │ OK       │
+└────┴──────────┴──────────┴──────────┴──────────┘
+
+【注意事项】
+----------
+
+1. 数据格式
+   - 产品游隙保存为文本格式
+   - 格式化为2位小数（例如：45.68）
+   - 可以手动编辑为其他格式
+
+2. 数据迁移
+   - 自动迁移是安全的
+   - 不会丢失任何数据
+   - 迁移后无法回退（无需回退）
+
+3. 兼容性
+   - 新旧版本数据库兼容
+   - 支持平滑升级
+   - 不影响现有功能
+
+4. 备份建议
+   - 升级前建议备份Data\AppData.db文件
+   - 迁移后可以删除备份（如果一切正常）
+
+【技术细节】
+----------
+
+数据库迁移SQL：
+```sql
+-- 创建新表
+CREATE TABLE ProductData_new (
+    Id INTEGER PRIMARY KEY AUTOINCREMENT,
+    QRCode TEXT NOT NULL,
+    ProductName TEXT,
+    ProductClearance TEXT,  -- 新字段名
+    TestResult TEXT,
+    TestDate DATETIME DEFAULT CURRENT_TIMESTAMP,
+    Remarks TEXT
+);
+
+-- 复制数据
+INSERT INTO ProductData_new 
+SELECT Id, QRCode, ProductName, 
+       ProductSize AS ProductClearance,  -- 字段重命名
+       TestResult, TestDate, Remarks 
+FROM ProductData;
+
+-- 删除旧表
+DROP TABLE ProductData;
+
+-- 重命名新表
+ALTER TABLE ProductData_new RENAME TO ProductData;
+
+-- 创建索引
+CREATE INDEX idx_qrcode ON ProductData(QRCode);
+CREATE INDEX idx_testdate ON ProductData(TestDate);
+```
+
+数据保存代码：
+```csharp
+dataManager.InsertData(
+    qrCode: cleanedData,
+    productName: productName, 
+    productClearance: latestPlcValue.ToString("F2"), // 保存PLC值
+    testResult: testResult,
+    remarks: $"测试数值: {latestPlcValue}"
+);
+```
+
+【总结】
+------
+
+本次修改实现了以下目标：
+✓ 字段名称更准确（产品游隙 vs 产品尺寸）
+✓ 自动保存PLC测量值
+✓ 数据自动迁移，无需人工干预
+✓ 保留所有历史数据
+✓ 不影响现有功能
+
+==========================================

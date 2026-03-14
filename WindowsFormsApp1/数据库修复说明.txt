@@ -1,0 +1,131 @@
+==========================================
+数据库数据丢失问题 - 修复说明
+==========================================
+
+修复日期：2025年11月17日
+
+【问题描述】
+----------
+1. 软件关闭后，数据库中的数据全部消失
+2. 在另一台电脑上使用时，无法保留历史数据
+3. 每次重启程序后，查询不到之前保存的数据
+
+【问题原因】
+----------
+在 DataManager.cs 的初始化方法中，存在以下问题代码：
+
+    // 删除旧表（如果存在旧结构）
+    string dropTableSql = "DROP TABLE IF EXISTS ProductData;";
+    using (var command = new SQLiteCommand(dropTableSql, connection))
+    {
+        command.ExecuteNonQuery();
+    }
+
+❌ 问题：每次程序启动时都会执行 DROP TABLE
+❌ 后果：删除整个数据表，所有历史数据丢失
+❌ 影响：无法保存和查询历史记录
+
+【修复方案】
+----------
+将数据库初始化逻辑修改为：
+
+✅ 修改前（错误）：
+   - DROP TABLE IF EXISTS ProductData;
+   - CREATE TABLE ProductData (...);
+   - 每次启动都删除并重建表
+
+✅ 修改后（正确）：
+   - CREATE TABLE IF NOT EXISTS ProductData (...);
+   - CREATE INDEX IF NOT EXISTS idx_qrcode ON ProductData(QRCode);
+   - CREATE INDEX IF NOT EXISTS idx_testdate ON ProductData(TestDate);
+   - 只在表不存在时创建，保留现有数据
+
+【修复效果】
+----------
+✓ 数据持久化：程序关闭后数据不会丢失
+✓ 跨设备使用：在任何电脑上都能保留历史数据
+✓ 累积记录：可以查询所有历史保存的数据
+✓ 安全可靠：不会意外删除数据
+
+【数据库文件位置】
+----------------
+数据库文件保存在程序目录下的 Data 文件夹中：
+
+路径：[程序目录]\Data\AppData.db
+
+示例：
+  C:\Program Files\WindowsFormsApp1\Data\AppData.db
+  或
+  D:\软件\WindowsFormsApp1\Data\AppData.db
+
+【注意事项】
+----------
+1. 备份数据
+   - 建议定期备份 AppData.db 文件
+   - 可以复制整个 Data 文件夹作为备份
+
+2. 迁移数据
+   - 如需在不同电脑间迁移数据
+   - 复制 Data\AppData.db 文件到新电脑的相同位置即可
+
+3. 清空数据
+   - 如需清空所有数据，请使用数据管理中心的"清空数据"按钮
+   - 或手动删除 AppData.db 文件（程序会自动重建空表）
+
+4. 数据安全
+   - AppData.db 文件包含所有产品测试数据
+   - 请确保该文件的安全性
+   - 定期备份以防意外丢失
+
+==========================================
+
+【查询功能优化】
+===============
+
+同时修复了查询逻辑问题：
+
+问题：关键字为空时无法查询所有数据
+
+修复：
+1. 修改 SearchDataAdvanced 方法签名
+   - 原：SearchDataAdvanced(startDate, endDate, qrCode, productName)
+   - 新：SearchDataAdvanced(startDate, endDate, keyword)
+
+2. 查询逻辑优化
+   ✓ 关键字为空：按时间范围查询所有数据
+     SQL: WHERE DATE(TestDate) BETWEEN '开始' AND '结束'
+   
+   ✓ 关键字不为空：按时间+关键字查询（OR逻辑）
+     SQL: WHERE DATE(TestDate) BETWEEN '开始' AND '结束'
+          AND (QRCode LIKE '%关键字%' OR ProductName LIKE '%关键字%')
+
+3. 使用场景
+   【场景1】查询某时间段所有数据
+     - 设置开始日期和结束日期
+     - 关键字输入框留空
+     - 点击搜索
+     → 返回该时间段的所有记录
+
+   【场景2】查询特定产品或二维码
+     - 设置开始日期和结束日期
+     - 关键字输入框输入：ABC123 或 产品名称
+     - 点击搜索
+     → 返回该时间段内匹配的记录
+
+【测试建议】
+----------
+1. 保存几条测试数据
+2. 关闭程序
+3. 重新打开程序
+4. 查询数据，确认数据仍然存在
+5. 测试空关键字查询所有数据
+6. 测试关键字查询特定数据
+
+【升级说明】
+----------
+如果您之前已经使用过该程序，且数据已经丢失：
+- 旧数据无法恢复（已被删除）
+- 从现在开始，新保存的数据将被永久保存
+- 建议从现在开始定期备份数据库文件
+
+==========================================
