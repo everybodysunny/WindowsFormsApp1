@@ -27,7 +27,14 @@ namespace WindowsFormsApp1.PrintMachineServices
         public PrintSettingPage()
         {
             InitializeComponent();
-            
+
+            // 动态生成 1-100 的批量打印数量下拉项
+            BatchPrintCountComboBox.Items.Clear();
+            for (int i = 1; i <= 100; i++)
+            {
+                BatchPrintCountComboBox.Items.Add(new ComboBoxItem { Content = i.ToString() });
+            }
+
             // 页面加载时自动搜索打印机
             LoadPrinters();
             
@@ -227,17 +234,17 @@ namespace WindowsFormsApp1.PrintMachineServices
         }
 
         /// <summary>
-        /// 测试打印预览按钮点击事件
+        /// 测试批量打印按钮点击事件 - 根据设置生成多个二维码测试
         /// </summary>
-        private void TestPrintPreviewButton_Click(object sender, RoutedEventArgs e)
+        private void TestBatchPrintButton_Click(object sender, RoutedEventArgs e)
         {
             try
             {
-                // 验证输入
-                if (!ValidateTestInputs())
-                {
-                    return;
-                }
+                // 获取批量打印数量
+                int batchCount = GetBatchPrintCount();
+
+                // 获取布局模式
+                bool isSingleRow = BatchPrintSingleRowCheckBox.IsChecked == true;
 
                 // 创建打印服务
                 PrintService printService = new PrintService();
@@ -252,23 +259,153 @@ namespace WindowsFormsApp1.PrintMachineServices
                 // 设置纸张和边距
                 SetPrintSettings(printService);
 
-                // 设置打印数据
-                double plcValue = double.Parse(TestPLCDataTextBox.Text);
-                printService.SetPrintData(
-                    qrCode: TestQRCodeTextBox.Text,
-                    product: TestProductNameTextBox.Text,
-                    plcValue: plcValue,
-                    time: DateTime.Now,
-                    remark: TestRemarksTextBox.Text
-                );
+                // 设置批量打印参数
+                printService.SetBatchPrintCount(batchCount);
+                printService.SetLayoutMode(isSingleRow);
+                printService.SetBatchRowGap(GetBatchRowGap());
 
-                // 显示打印预览（默认显示标签预览）
-                printService.ShowPrintPreview(isLabel: true);
+                // 生成批量打印测试数据
+                List<PrintService.BatchPrintItem> batchItems = new List<PrintService.BatchPrintItem>();
+                string baseQRCode = TestQRCodeTextBox.Text;
+                for (int i = 1; i <= batchCount; i++)
+                {
+                    batchItems.Add(new PrintService.BatchPrintItem
+                    {
+                        QRCode = $"{baseQRCode}-{i:D3}"
+                    });
+                }
+                printService.SetBatchPrintData(batchItems);
+
+                // 打印批量二维码
+                if (printService.PrintBatchQRCodes())
+                {
+                    string mode = isSingleRow ? "单排居中" : $"双排（间隔 {GetBatchRowGap()} 字符）";
+                    MessageBox.Show($"批量打印 {batchCount} 个二维码成功！\n布局模式: {mode}", "成功", MessageBoxButton.OK, MessageBoxImage.Information);
+                }
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"批量打印失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
+            }
+        }
+
+        /// <summary>
+        /// 获取批量打印数量
+        /// </summary>
+        private int GetBatchPrintCount()
+        {
+            // 可编辑 ComboBox：优先读取 Text（用户输入），否则读取 SelectedItem
+            string text = BatchPrintCountComboBox.Text;
+            if (string.IsNullOrWhiteSpace(text) && BatchPrintCountComboBox.SelectedItem != null)
+            {
+                text = (BatchPrintCountComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "10";
+            }
+
+            if (int.TryParse(text, out int count))
+            {
+                // 限制在 1-100 范围
+                return Math.Max(1, Math.Min(100, count));
+            }
+            return 10;
+        }
+
+        /// <summary>
+        /// 获取布局模式
+        /// </summary>
+        public bool GetSingleRowLayout()
+        {
+            return BatchPrintSingleRowCheckBox.IsChecked == true;
+        }
+
+        /// <summary>
+        /// 获取双排间隔字符数
+        /// </summary>
+        private int GetBatchRowGap()
+        {
+            // 可编辑 ComboBox：优先读取 Text（用户输入），否则读取 SelectedItem
+            string text = BatchRowGapComboBox.Text;
+            if (string.IsNullOrWhiteSpace(text) && BatchRowGapComboBox.SelectedItem != null)
+            {
+                text = (BatchRowGapComboBox.SelectedItem as ComboBoxItem)?.Content?.ToString() ?? "0";
+            }
+
+            if (int.TryParse(text, out int gap))
+            {
+                // 限制在 0-50 范围
+                return Math.Max(0, Math.Min(50, gap));
+            }
+            return 0;
+        }
+
+        /// <summary>
+        /// 测试打印预览按钮点击事件
+        /// </summary>
+        private void TestPrintPreviewButton_Click(object sender, RoutedEventArgs e)
+        {
+            try
+            {
+                // 获取批量打印数量和布局模式
+                int batchCount = GetBatchPrintCount();
+                bool isSingleRow = BatchPrintSingleRowCheckBox.IsChecked == true;
+
+                // 创建打印服务
+                PrintService printService = new PrintService();
+
+                // 设置打印机
+                string selectedPrinter = GetSelectedPrinter();
+                if (!string.IsNullOrEmpty(selectedPrinter) && selectedPrinter != "未找到打印机" && selectedPrinter != "加载失败")
+                {
+                    printService.SetPrinter(selectedPrinter);
+                }
+
+                // 设置纸张和边距
+                SetPrintSettings(printService);
+
+                // 设置批量打印参数
+                printService.SetBatchPrintCount(batchCount);
+                printService.SetLayoutMode(isSingleRow);
+                printService.SetBatchRowGap(GetBatchRowGap());
+
+                // 生成随机16位二维码数据
+                Random random = new Random();
+                List<PrintService.BatchPrintItem> batchItems = new List<PrintService.BatchPrintItem>();
+                for (int i = 1; i <= batchCount; i++)
+                {
+                    // 生成16位随机数（大写字母+数字）
+                    string randomQR = GenerateRandomCode(16);
+                    batchItems.Add(new PrintService.BatchPrintItem
+                    {
+                        QRCode = randomQR,
+                        ProductName = $"测试产品-{i:D2}",
+                        PLCData = Math.Round(random.NextDouble() * 10, 3),
+                        ScanTime = DateTime.Now.AddSeconds(i),
+                        Remark = "随机预览数据"
+                    });
+                }
+                printService.SetBatchPrintData(batchItems);
+
+                // 显示批量二维码预览
+                printService.ShowBatchPrintPreview();
             }
             catch (Exception ex)
             {
                 MessageBox.Show($"打印预览失败: {ex.Message}", "错误", MessageBoxButton.OK, MessageBoxImage.Error);
             }
+        }
+
+        /// <summary>
+        /// 生成指定长度的随机字符码（0-9, A-Z）
+        /// </summary>
+        private string GenerateRandomCode(int length)
+        {
+            const string chars = "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+            Random random = new Random();
+            char[] result = new char[length];
+            for (int i = 0; i < length; i++)
+            {
+                result[i] = chars[random.Next(chars.Length)];
+            }
+            return new string(result);
         }
 
         /// <summary>
@@ -357,6 +494,19 @@ namespace WindowsFormsApp1.PrintMachineServices
                 AutoPrintLabelCheckBox.IsChecked = WindowsFormsApp1.Properties.Settings.Default.AutoPrintLabel;
                 AutoPrintReportCheckBox.IsChecked = WindowsFormsApp1.Properties.Settings.Default.AutoPrintReport;
                 PrintQRCodeCheckBox.IsChecked = WindowsFormsApp1.Properties.Settings.Default.PrintQRCode;
+
+                // 加载批量打印数量（直接设置 Text，兼容任意 1-100 数值）
+                int batchCount = WindowsFormsApp1.Properties.Settings.Default.BatchPrintCount;
+                batchCount = Math.Max(1, Math.Min(100, batchCount));
+                BatchPrintCountComboBox.Text = batchCount.ToString();
+
+                // 加载布局模式
+                BatchPrintSingleRowCheckBox.IsChecked = WindowsFormsApp1.Properties.Settings.Default.BatchPrintSingleRow;
+
+                // 加载双排间隔字符数（默认 0=连续不空）
+                int batchRowGap = WindowsFormsApp1.Properties.Settings.Default.BatchRowGap;
+                batchRowGap = Math.Max(0, Math.Min(100, batchRowGap));
+                BatchRowGapComboBox.Text = batchRowGap.ToString();
             }
             catch (Exception ex)
             {
@@ -437,6 +587,16 @@ namespace WindowsFormsApp1.PrintMachineServices
                 WindowsFormsApp1.Properties.Settings.Default.AutoPrintLabel = AutoPrintLabelCheckBox.IsChecked == true;
                 WindowsFormsApp1.Properties.Settings.Default.AutoPrintReport = AutoPrintReportCheckBox.IsChecked == true;
                 WindowsFormsApp1.Properties.Settings.Default.PrintQRCode = PrintQRCodeCheckBox.IsChecked == true;
+
+                // 保存批量打印数量
+                int batchCount = GetBatchPrintCount();
+                WindowsFormsApp1.Properties.Settings.Default.BatchPrintCount = batchCount;
+
+                // 保存布局模式
+                WindowsFormsApp1.Properties.Settings.Default.BatchPrintSingleRow = BatchPrintSingleRowCheckBox.IsChecked == true;
+
+                // 保存双排间隔字符数
+                WindowsFormsApp1.Properties.Settings.Default.BatchRowGap = GetBatchRowGap();
 
                 // 保存到文件
                 WindowsFormsApp1.Properties.Settings.Default.Save();

@@ -58,7 +58,6 @@ namespace WindowsFormsApp1
 
         // 扫描计数和批量打印相关
         private int scanCount = 0; // 当前扫描计数
-        private const int BATCH_SIZE = 10; // 批量打印数量
         private List<ScanDataItem> batchScanData = new List<ScanDataItem>(); // 批量扫描数据缓存
 
         // 扫描数据项结构
@@ -1760,14 +1759,15 @@ namespace WindowsFormsApp1
         {
             if (ScanCountLabel != null)
             {
-                ScanCountLabel.Text = $"扫描计数: {scanCount}/{BATCH_SIZE}";
-                
+                int batchSize = Properties.Settings.Default.BatchPrintCount;
+                ScanCountLabel.Text = $"扫描计数: {scanCount}/{batchSize}";
+
                 // 根据计数改变颜色
-                if (scanCount >= BATCH_SIZE)
+                if (scanCount >= batchSize)
                 {
                     ScanCountLabel.ForeColor = Color.Green;
                 }
-                else if (scanCount >= BATCH_SIZE / 2)
+                else if (scanCount >= batchSize / 2)
                 {
                     ScanCountLabel.ForeColor = Color.Orange;
                 }
@@ -1798,10 +1798,11 @@ namespace WindowsFormsApp1
                 scanCount++;
                 UpdateScanCountLabel();
 
-                LogInfo($"已添加到批量打印缓存 ({scanCount}/{BATCH_SIZE})");
+                int batchSize = Properties.Settings.Default.BatchPrintCount;
+                LogInfo($"已添加到批量打印缓存 ({scanCount}/{batchSize})");
 
                 // 检查是否达到批量打印数量
-                if (scanCount >= BATCH_SIZE)
+                if (scanCount >= batchSize)
                 {
                     // 执行批量打印
                     ExecuteBatchPrint();
@@ -1820,7 +1821,7 @@ namespace WindowsFormsApp1
         {
             try
             {
-                LogInfo($"开始批量打印 {BATCH_SIZE} 个产品二维码...");
+                LogInfo($"开始批量打印 {Properties.Settings.Default.BatchPrintCount} 个产品二维码...");
 
                 // 创建打印服务实例
                 PrintMachineServices.PrintService printService = new PrintMachineServices.PrintService();
@@ -1853,6 +1854,11 @@ namespace WindowsFormsApp1
                     Properties.Settings.Default.SmallFontSize
                 );
 
+                // 设置批量打印参数
+                printService.SetBatchPrintCount(Properties.Settings.Default.BatchPrintCount);
+                printService.SetLayoutMode(Properties.Settings.Default.BatchPrintSingleRow);
+                printService.SetBatchRowGap(Properties.Settings.Default.BatchRowGap);
+
                 // 转换数据格式
                 List<PrintMachineServices.PrintService.BatchPrintItem> printItems = 
                     new List<PrintMachineServices.PrintService.BatchPrintItem>();
@@ -1874,7 +1880,7 @@ namespace WindowsFormsApp1
                 // 执行批量打印（一次性打印10个二维码在一张纸上）
                 if (printService.PrintBatchQRCodes())
                 {
-                    LogSuccess($"✓ 批量打印完成 - 已打印 {BATCH_SIZE} 个产品二维码（打印在一张纸上）");
+                    LogSuccess($"✓ 批量打印完成 - 已打印 {Properties.Settings.Default.BatchPrintCount} 个产品二维码（打印在一张纸上）");
                     
                     // 在日志中列出所有打印的二维码
                     for (int i = 0; i < batchScanData.Count; i++)

@@ -30,6 +30,11 @@ namespace WindowsFormsApp1.PrintMachineServices
         // 批量打印数据
         private List<BatchPrintItem> batchPrintItems = new List<BatchPrintItem>();
 
+        // 批量打印设置
+        private int batchPrintCount = 10;        // 批量打印数量（可配置）
+        private bool isSingleRowLayout = true;    // true=单排居中, false=双排
+        private int batchRowGap = 0;              // 双排布局中间隔字符数（0=连续不空，N=空N个字符）
+
         /// <summary>
         /// 批量打印数据项
         /// </summary>
@@ -39,6 +44,7 @@ namespace WindowsFormsApp1.PrintMachineServices
             public string ProductName { get; set; }
             public double PLCData { get; set; }
             public DateTime ScanTime { get; set; }
+            public string Remark { get; set; } = string.Empty;
         }
 
         // 打印设置
@@ -131,6 +137,40 @@ namespace WindowsFormsApp1.PrintMachineServices
         public void SetBatchPrintData(List<BatchPrintItem> items)
         {
             batchPrintItems = items ?? new List<BatchPrintItem>();
+        }
+
+        /// <summary>
+        /// 设置批量打印数量
+        /// </summary>
+        public void SetBatchPrintCount(int count)
+        {
+            batchPrintCount = Math.Max(1, count); // 至少1个
+        }
+
+        /// <summary>
+        /// 设置布局模式
+        /// </summary>
+        /// <param name="singleRow">true=单排居中, false=双排</param>
+        public void SetLayoutMode(bool singleRow)
+        {
+            isSingleRowLayout = singleRow;
+        }
+
+        /// <summary>
+        /// 设置双排布局中间隔字符数（用于在左右两列之间填充空格）
+        /// </summary>
+        public void SetBatchRowGap(int gapChars)
+        {
+            // 0=连续不空，N=空N个字符；最大 100 字符
+            batchRowGap = Math.Max(0, Math.Min(100, gapChars));
+        }
+
+        /// <summary>
+        /// 获取当前双排间隔字符数
+        /// </summary>
+        public int GetBatchRowGap()
+        {
+            return batchRowGap;
         }
 
         /// <summary>
@@ -356,60 +396,101 @@ namespace WindowsFormsApp1.PrintMachineServices
         }
 
         /// <summary>
-        /// 批量打印10个二维码页面事件（只打印二维码信息）
+        /// 批量打印二维码页面事件（支持单排/双排布局）
         /// </summary>
         private void PrintDocument_PrintBatchQRCodes(object sender, PrintPageEventArgs e)
         {
             try
             {
                 Graphics g = e.Graphics;
-                
+
                 // 使用可配置的字体大小
-                // 公司名称字体比标题字体小3号（原来是 titleFontSize + 2，现在改为 titleFontSize - 3）
                 Font companyFont = new Font("微软雅黑", titleFontSize - 3, FontStyle.Bold);
                 Font contentFont = new Font("微软雅黑", contentFontSize, FontStyle.Regular);
                 Font smallFont = new Font("微软雅黑", smallFontSize, FontStyle.Regular);
-                
+
                 Brush blackBrush = Brushes.Black;
-                
+
                 // 计算起始位置
                 float dpiX = g.DpiX;
                 float dpiY = g.DpiY;
-                
+
                 int leftMarginPixels = (int)(marginLeft * dpiX / 100);
                 int topMarginPixels = (int)(marginTop * dpiY / 100);
-                
+
                 // 计算居中的X坐标
                 int centerX = e.PageBounds.Width / 2;
-                
-                int y = topMarginPixels;
 
-                // 公司名称（居中，加粗，字体减小5号）
+                int y = topMarginPixels;
+                int lineHeight = contentFontSize + 5;
+
+                // 公司名称（居中，加粗）
                 string companyName = "上海云明汽车部件有限公司";
                 SizeF companySize = g.MeasureString(companyName, companyFont);
                 int companyX = centerX - (int)(companySize.Width / 2);
                 g.DrawString(companyName, companyFont, blackBrush, companyX, y);
-                y += (titleFontSize - 3) + 5;
+                y += (titleFontSize - 3) + 10;
 
                 // 打印时间（居中）
                 string printTimeText = $"打印时间: {DateTime.Now:yyyy-MM-dd HH:mm:ss}";
                 SizeF printTimeSize = g.MeasureString(printTimeText, contentFont);
                 int printTimeX = centerX - (int)(printTimeSize.Width / 2);
                 g.DrawString(printTimeText, contentFont, blackBrush, printTimeX, y);
-                y += contentFontSize + 5;
+                y += contentFontSize + 20;
 
-                // 打印10个二维码数据（不带序号，直接打印二维码，不加空行）
-                int count = Math.Min(batchPrintItems.Count, 10);
-                for (int i = 0; i < count; i++)
+                // 根据布局模式打印二维码
+                int count = Math.Min(batchPrintItems.Count, batchPrintCount);
+
+                if (isSingleRowLayout)
                 {
-                    var item = batchPrintItems[i];
-                    
-                    // 二维码数据（居中显示）
-                    string qrText = item.QRCode;
-                    SizeF qrSize = g.MeasureString(qrText, contentFont);
-                    int qrX = centerX - (int)(qrSize.Width / 2);
-                    g.DrawString(qrText, contentFont, blackBrush, qrX, y);
-                    y += contentFontSize + 5; // 只加5像素的小间距，不加空行
+                    // ========== 单排布局：居中对齐 ==========
+                    for (int i = 0; i < count; i++)
+                    {
+                        var item = batchPrintItems[i];
+
+                        // 二维码数据（居中显示）
+                        string qrText = item.QRCode;
+                        SizeF qrSize = g.MeasureString(qrText, contentFont);
+                        int qrX = centerX - (int)(qrSize.Width / 2);
+                        g.DrawString(qrText, contentFont, blackBrush, qrX, y);
+                        y += lineHeight;
+                    }
+                }
+                else
+                {
+                    // ========== 双排布局 ==========
+                    // 改为每行拼接：左QR + 空格 + 右QR
+                    // gap=0 则两个QR紧贴无空格，gap=N则中间空N个字符
+
+                    // 使用空格填充双排中间空位（间隔字符数，0=紧贴连续）
+                    string gapPadding = batchRowGap > 0 ? new string(' ', batchRowGap) : "";
+
+                    // 每两个二维码一行（最后一行的单个二维码处理）
+                    for (int row = 0; row < (count + 1) / 2; row++)
+                    {
+                        int leftIndex = row * 2;
+                        int rightIndex = leftIndex + 1;
+
+                        string leftQR = leftIndex < count ? batchPrintItems[leftIndex].QRCode : "";
+                        string rightQR = rightIndex < count ? batchPrintItems[rightIndex].QRCode : "";
+
+                        // 拼接：左QR + 间隔 + 右QR（只有两边都有内容才加间隔）
+                        string rowText;
+                        if (!string.IsNullOrEmpty(rightQR))
+                        {
+                            // 左右都有，拼在一起
+                            rowText = leftQR + gapPadding + rightQR;
+                        }
+                        else
+                        {
+                            // 只有左边（奇数个时最后一行）
+                            rowText = leftQR;
+                        }
+
+                        // 整行绘制（从左边界开始）
+                        g.DrawString(rowText, contentFont, blackBrush, leftMarginPixels + 20, y);
+                        y += lineHeight;
+                    }
                 }
 
                 // 清理资源
@@ -588,6 +669,27 @@ namespace WindowsFormsApp1.PrintMachineServices
             catch (Exception ex)
             {
                 MessageBox.Show($"打印预览失败: {ex.Message}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+        }
+
+        /// <summary>
+        /// 显示批量二维码打印预览
+        /// </summary>
+        public void ShowBatchPrintPreview()
+        {
+            try
+            {
+                PrintPreviewDialog previewDialog = new PrintPreviewDialog();
+
+                printDocument.PrintPage -= PrintDocument_PrintBatchQRCodes;
+                printDocument.PrintPage += PrintDocument_PrintBatchQRCodes;
+
+                previewDialog.Document = printDocument;
+                previewDialog.ShowDialog();
+            }
+            catch (Exception ex)
+            {
+                MessageBox.Show($"批量打印预览失败: {ex.Message}", "错误", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 

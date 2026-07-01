@@ -388,5 +388,41 @@ namespace WindowsFormsApp1.Properties {
                 this["ExecutePrint"] = value;
             }
         }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("10")]
+        public int BatchPrintCount {
+            get {
+                return ((int)(this["BatchPrintCount"]));
+            }
+            set {
+                this["BatchPrintCount"] = value;
+            }
+        }
+        
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("True")]
+        public bool BatchPrintSingleRow {
+            get {
+                return ((bool)(this["BatchPrintSingleRow"]));
+            }
+            set {
+                this["BatchPrintSingleRow"] = value;
+            }
+        }
+
+        [global::System.Configuration.UserScopedSettingAttribute()]
+        [global::System.Diagnostics.DebuggerNonUserCodeAttribute()]
+        [global::System.Configuration.DefaultSettingValueAttribute("0")]
+        public int BatchRowGap {
+            get {
+                return ((int)(this["BatchRowGap"]));
+            }
+            set {
+                this["BatchRowGap"] = value;
+            }
+        }
     }
 }
